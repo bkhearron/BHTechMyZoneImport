@@ -1,13 +1,13 @@
 {
   "name": "Polygon Zone Importer",
-  "supportEmail": "support@yourdomain.com",
+  "supportEmail": "support@blackholetech.net",
   "version": "1.0.0",
   "items": [
     {
-      "url": "https://YOUR-HTTPS-HOST/index.html",
+      "url": "https://YOUR_USERNAME.github.io/YOUR_REPO/index.html",
       "path": "ZonesLink/",
       "menuName": {
-        "en": "Import Polygons"
+        "en": "Import Zone Polygon"
       }
     }
   ]
