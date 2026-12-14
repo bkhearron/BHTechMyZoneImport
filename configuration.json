@@ -1,0 +1,14 @@
+{
+  "name": "Polygon Zone Importer",
+  "supportEmail": "support@yourdomain.com",
+  "version": "1.0.0",
+  "items": [
+    {
+      "url": "https://YOUR-HTTPS-HOST/index.html",
+      "path": "ZonesLink/",
+      "menuName": {
+        "en": "Import Polygons"
+      }
+    }
+  ]
+}

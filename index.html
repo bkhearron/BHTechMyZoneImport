@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyGeotab Polygon Zone Importer</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .pzi-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .pzi-header h2 { margin: 0; font-size: 20px; }
+    .pzi-badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #dbeafe;
+      color: #1e40af;
+      font-weight: 600;
+    }
+    .pzi-badge.mock { background: #fef3c7; color: #92400e; }
+    .pzi-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .pzi-grid { grid-template-columns: 1fr; }
+    }
+    .pzi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .pzi-dropzone {
+      border: 2px dashed #94a3b8;
+      border-radius: 8px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #f1f5f9;
+    }
+    .pzi-dropzone.dragover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+    .pzi-field { margin-top: 12px; }
+    .pzi-field label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .pzi-field select,
+    .pzi-field input[type="text"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .pzi-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .pzi-btn {
+      width: 100%;
+      margin-top: 16px;
+      padding: 10px 16px;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pzi-btn:hover:not(:disabled) { background: var(--primary-hover); }
+    .pzi-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    #pzi-map {
+      height: 400px;
+      width: 100%;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .pzi-progress-wrap {
+      display: none;
+      margin-top: 12px;
+    }
+    .pzi-progress-bar {
+      height: 8px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .pzi-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.2s;
+    }
+    .pzi-status {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .pzi-table-wrap {
+      max-height: 260px;
+      overflow-y: auto;
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: #f1f5f9;
+      position: sticky;
+      top: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="polygonZoneImporterApp">
+    <div class="pzi-header">
+      <h2>Import Polygon Zones</h2>
+      <span id="pzi-mode-badge" class="pzi-badge">Connecting...</span>
+    </div>
+
+    <div class="pzi-grid">
+      <!-- Left Controls -->
+      <div>
+        <div class="pzi-card">
+          <div id="pzi-dropzone" class="pzi-dropzone">
+            <strong>Drop .zip (Shapefile), .kml, or .geojson here</strong>
+            <div style="font-size:12px; color:#64748b; margin-top:4px;">or click to browse files</div>
+            <input type="file" id="pzi-file-input" accept=".zip,.kml,.geojson,.json" style="display:none;" />
+          </div>
+
+          <div class="pzi-field">
+            <label for="pzi-name-attr">Zone Name Attribute Column</label>
+            <select id="pzi-name-attr">
+              <option value="__fallback__">-- Use Fallback Prefix --</option>
+            </select>
+          </div>
+
+          <div class="pzi-field">
+            <label for="pzi-fallback-prefix">Fallback Zone Name Prefix</label>
+            <input type="text" id="pzi-fallback-prefix" value="Imported Zone" />
+          </div>
+
+          <div class="pzi-field">
+            <label for="pzi-group">Assign to Group</label>
+            <select id="pzi-group">
+              <option value="GroupCompanyId">Company Group (Entire Organization)</option>
+            </select>
+          </div>
+
+          <div class="pzi-field">
+            <label for="pzi-zonetype">Zone Type</label>
+            <select id="pzi-zonetype">
+              <option value="ZoneTypeCustomerId">Customer</option>
+            </select>
+          </div>
+
+          <div class="pzi-row">
+            <div>
+              <label style="font-size:13px;font-weight:600;">Fill Color</label><br />
+              <input type="color" id="pzi-color" value="#2563eb" />
+            </div>
+            <label style="font-size:13px;">
+              <input type="checkbox" id="pzi-displayed" checked /> Visible on Map
+            </label>
+            <label style="font-size:13px;">
+              <input type="checkbox" id="pzi-stops" checked /> Identify Stops
+            </label>
+          </div>
+
+          <button id="pzi-import-btn" class="pzi-btn" disabled>Import Selected Zones</button>
+
+          <div id="pzi-progress-wrap" class="pzi-progress-wrap">
+            <div class="pzi-progress-bar">
+              <div id="pzi-progress-fill" class="pzi-progress-fill"></div>
+            </div>
+          </div>
+          <div id="pzi-status" class="pzi-status">Upload a spatial file to preview polygons.</div>
+        </div>
+      </div>
+
+      <!-- Right Preview Map & Table -->
+      <div>
+        <div class="pzi-card">
+          <div id="pzi-map"></div>
+          <div class="pzi-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th><input type="checkbox" id="pzi-select-all" checked /></th>
+                  <th>Zone Name Preview</th>
+                  <th>Vertices</th>
+                </tr>
+              </thead>
+              <tbody id="pzi-tbody">
+                <tr><td colspan="3" style="color:#64748b;text-align:center;">No polygons loaded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Libraries: Leaflet, shpjs (Shapefiles), togeojson (KML) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/shpjs@6.1.0/dist/shp.js"></script>
+  <script src="https://unpkg.com/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
+
+  <script>
+    window.geotab = window.geotab || { addin: {} };
+
+    window.geotab.addin.polygonZoneImporter = function () {
+      let geotabApi = null;
+      let map = null;
+      let geoLayer = null;
+      let parsedPolygons = []; // [{ ring: [[lng,lat],...], props: {}, partSuffix: "", selected: true }]
+      let eventsBound = false;
+
+      function hexToRgba(hex, alpha = 115) {
+        const clean = hex.replace("#", "");
+        return {
+          r: parseInt(clean.substring(0, 2), 16),
+          g: parseInt(clean.substring(2, 4), 16),
+          b: parseInt(clean.substring(4, 6), 16),
+          a: alpha
+        };
+      }
+
+      function initMap() {
+        if (map) {
+          setTimeout(() => map.invalidateSize(), 150);
+          return;
+        }
+        map = L.map("pzi-map").setView([39.5, -98.35], 4);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "© OpenStreetMap contributors"
+        }).addTo(map);
+        geoLayer = L.featureGroup().addTo(map);
+      }
+
+      function loadMetadata() {
+        if (!geotabApi) return;
+        geotabApi.call("Get", { typeName: "Group" }, function (groups) {
+          const sel = document.getElementById("pzi-group");
+          if (groups && groups.length) {
+            sel.innerHTML = "";
+            groups.forEach((g) => {
+              const opt = document.createElement("option");
+              opt.value = g.id;
+              opt.textContent = g.name || g.id;
+              if (g.id === "GroupCompanyId") opt.selected = true;
+              sel.appendChild(opt);
+            });
+          }
+        }, function (err) { console.warn("Could not load Groups:", err); });
+
+        geotabApi.call("Get", { typeName: "ZoneType" }, function (types) {
+          const sel = document.getElementById("pzi-zonetype");
+          if (types && types.length) {
+            sel.innerHTML = "";
+            types.forEach((zt) => {
+              const id = typeof zt === "string" ? zt : zt.id;
+              const name = (typeof zt === "object" && zt.name) ? zt.name : id;
+              const opt = document.createElement("option");
+              opt.value = id;
+              opt.textContent = name;
+              if (id === "ZoneTypeCustomerId") opt.selected = true;
+              sel.appendChild(opt);
+            });
+          }
+        }, function (err) { console.warn("Could not load ZoneTypes:", err); });
+      }
+
+      async function parseSpatialFile(file) {
+        const statusEl = document.getElementById("pzi-status");
+        statusEl.textContent = `Parsing ${file.name}...`;
+        const ext = file.name.split(".").pop().toLowerCase();
+        let geojson = null;
+
+        if (ext === "zip") {
+          const buffer = await file.arrayBuffer();
+          const result = await window.shp(buffer);
+          geojson = Array.isArray(result) ? result[0] : result;
+        } else if (ext === "kml") {
+          const text = await file.text();
+          const dom = new DOMParser().parseFromString(text, "text/xml");
+          geojson = window.toGeoJSON.kml(dom);
+        } else if (ext === "geojson" || ext === "json") {
+          const text = await file.text();
+          geojson = JSON.parse(text);
+        } else {
+          throw new Error("Unsupported file format. Please upload .zip, .kml, or .geojson.");
+        }
+
+        if (geojson.type === "Feature") {
+          geojson = { type: "FeatureCollection", features: [geojson] };
+        }
+        return geojson;
+      }
+
+      function extractPolygons(geojson) {
+        parsedPolygons = [];
+        const propKeys = new Set();
+
+        (geojson.features || []).forEach((feat) => {
+          if (!feat || !feat.geometry) return;
+          const props = feat.properties || {};
+          Object.keys(props).forEach((k) => propKeys.add(k));
+
+          if (feat.geometry.type === "Polygon") {
+            if (feat.geometry.coordinates && feat.geometry.coordinates[0]) {
+              parsedPolygons.push({
+                ring: feat.geometry.coordinates[0],
+                props,
+                partSuffix: "",
+                selected: true
+              });
+            }
+          } else if (feat.geometry.type === "MultiPolygon") {
+            const polys = feat.geometry.coordinates || [];
+            polys.forEach((poly, idx) => {
+              if (poly && poly[0]) {
+                parsedPolygons.push({
+                  ring: poly[0],
+                  props,
+                  partSuffix: polys.length > 1 ? ` (${idx + 1})` : "",
+                  selected: true
+                });
+              }
+            });
+          }
+        });
+
+        // Populate attribute selector
+        const attrSelect = document.getElementById("pzi-name-attr");
+        attrSelect.innerHTML = `<option value="__fallback__">-- Use Fallback Prefix --</option>`;
+        let autoMatched = false;
+        propKeys.forEach((key) => {
+          const opt = document.createElement("option");
+          opt.value = key;
+          opt.textContent = key;
+          if (!autoMatched && /^(name|zone_name|sitename|title|label|id)$/i.test(key)) {
+            opt.selected = true;
+            autoMatched = true;
+          }
+          attrSelect.appendChild(opt);
+        });
+      }
+
+      function computeZoneName(item, index) {
+        const attr = document.getElementById("pzi-name-attr").value;
+        const prefix = document.getElementById("pzi-fallback-prefix").value.trim() || "Imported Zone";
+        let base = "";
+        if (attr !== "__fallback__" && item.props && item.props[attr] != null && String(item.props[attr]).trim() !== "") {
+          base = String(item.props[attr]).trim();
+        } else {
+          base = `${prefix} ${index + 1}`;
+        }
+        return `${base}${item.partSuffix}`;
+      }
+
+      function refreshPreview() {
+        geoLayer.clearLayers();
+        const color = document.getElementById("pzi-color").value;
+        const tbody = document.getElementById("pzi-tbody");
+        tbody.innerHTML = "";
+
+        if (!parsedPolygons.length) {
+          tbody.innerHTML = `<tr><td colspan="3" style="color:#64748b;text-align:center;">No polygon geometries found in file.</td></tr>`;
+          document.getElementById("pzi-import-btn").disabled = true;
+          return;
+        }
+
+        parsedPolygons.forEach((item, idx) => {
+          const zoneName = computeZoneName(item, idx);
+          if (item.selected) {
+            const latLngs = item.ring.map(([lng, lat]) => [lat, lng]);
+            L.polygon(latLngs, { color, fillColor: color, fillOpacity: 0.35, weight: 2 })
+              .bindPopup(`<strong>${zoneName}</strong><br/>Vertices: ${item.ring.length}`)
+              .addTo(geoLayer);
+          }
+
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><input type="checkbox" data-idx="${idx}" class="pzi-row-check" ${item.selected ? "checked" : ""} /></td>
+            <td>${zoneName}</td>
+            <td>${item.ring.length}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        if (geoLayer.getLayers().length > 0) {
+          map.fitBounds(geoLayer.getBounds(), { padding: [20, 20] });
+        }
+
+        const selectedCount = parsedPolygons.filter((p) => p.selected).length;
+        document.getElementById("pzi-import-btn").disabled = selectedCount === 0;
+        document.getElementById("pzi-status").textContent = `${selectedCount} of ${parsedPolygons.length} polygon(s) selected for import.`;
+      }
+
+      async function importZones() {
+        const toImport = parsedPolygons
+          .map((item, idx) => ({ item, idx }))
+          .filter(({ item }) => item.selected);
+
+        if (!toImport.length || !geotabApi) return;
+
+        const btn = document.getElementById("pzi-import-btn");
+        const progWrap = document.getElementById("pzi-progress-wrap");
+        const progFill = document.getElementById("pzi-progress-fill");
+        const statusEl = document.getElementById("pzi-status");
+
+        btn.disabled = true;
+        progWrap.style.display = "block";
+        progFill.style.width = "0%";
+
+        const groupId = document.getElementById("pzi-group").value;
+        const zoneTypeId = document.getElementById("pzi-zonetype").value;
+        const fillColor = hexToRgba(document.getElementById("pzi-color").value, 115);
+        const displayed = document.getElementById("pzi-displayed").checked;
+        const mustIdentifyStops = document.getElementById("pzi-stops").checked;
+        const now = new Date().toISOString();
+
+        const entities = toImport.map(({ item, idx }) => ({
+          name: computeZoneName(item, idx),
+          points: item.ring.map(([lng, lat]) => ({ x: lng, y: lat })),
+          groups: [{ id: groupId }],
+          zoneTypes: [zoneTypeId.startsWith("ZoneType") ? zoneTypeId : { id: zoneTypeId }],
+          displayed,
+          mustIdentifyStops,
+          fillColor,
+          activeFrom: now,
+          activeTo: "2050-01-01T00:00:00.000Z"
+        }));
+
+        const chunkSize = 50;
+        let completed = 0;
+
+        try {
+          for (let i = 0; i < entities.length; i += chunkSize) {
+            const batch = entities.slice(i, i + chunkSize);
+            const calls = batch.map((entity) => ["Add", { typeName: "Zone", entity }]);
+
+            await new Promise((resolve, reject) => {
+              geotabApi.multiCall(calls, resolve, reject);
+            });
+
+            completed += batch.length;
+            const pct = Math.round((completed / entities.length) * 100);
+            progFill.style.width = `${pct}%`;
+            statusEl.textContent = `Imported ${completed} / ${entities.length} zones...`;
+          }
+          statusEl.textContent = `Success! Imported ${completed} Zone(s) into MyGeotab.`;
+        } catch (err) {
+          console.error("Geotab Import Error:", err);
+          statusEl.textContent = `Import error: ${err.message || JSON.stringify(err)}`;
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      function bindEvents() {
+        if (eventsBound) return;
+        eventsBound = true;
+
+        const dropzone = document.getElementById("pzi-dropzone");
+        const fileInput = document.getElementById("pzi-file-input");
+
+        dropzone.addEventListener("click", () => fileInput.click());
+        dropzone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          dropzone.classList.add("dragover");
+        });
+        dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+        dropzone.addEventListener("drop", async (e) => {
+          e.preventDefault();
+          dropzone.classList.remove("dragover");
+          if (e.dataTransfer.files.length) await handleFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener("change", async (e) => {
+          if (e.target.files.length) await handleFile(e.target.files[0]);
+        });
+
+        async function handleFile(file) {
+          try {
+            const geojson = await parseSpatialFile(file);
+            extractPolygons(geojson);
+            refreshPreview();
+          } catch (err) {
+            console.error(err);
+            document.getElementById("pzi-status").textContent = `Error: ${err.message}`;
+          }
+        }
+
+        document.getElementById("pzi-name-attr").addEventListener("change", refreshPreview);
+        document.getElementById("pzi-fallback-prefix").addEventListener("input", refreshPreview);
+        document.getElementById("pzi-color").addEventListener("input", refreshPreview);
+
+        document.getElementById("pzi-select-all").addEventListener("change", (e) => {
+          parsedPolygons.forEach((p) => (p.selected = e.target.checked));
+          refreshPreview();
+        });
+
+        document.getElementById("pzi-tbody").addEventListener("change", (e) => {
+          if (e.target.classList.contains("pzi-row-check")) {
+            const idx = Number(e.target.dataset.idx);
+            parsedPolygons[idx].selected = e.target.checked;
+            refreshPreview();
+          }
+        });
+
+        document.getElementById("pzi-import-btn").addEventListener("click", importZones);
+      }
+
+      return {
+        initialize(api, state, callback) {
+          geotabApi = api;
+          initMap();
+          bindEvents();
+          loadMetadata();
+          document.getElementById("pzi-mode-badge").textContent = "Connected to MyGeotab";
+          callback();
+        },
+        focus(api, state) {
+          geotabApi = api;
+          initMap();
+        },
+        blur() {}
+      };
+    };
+
+    // Standalone Local Mock Mode (runs automatically when opened outside MyGeotab)
+    window.addEventListener("DOMContentLoaded", () => {
+      const isInsideMyGeotab = window.parent !== window || typeof window.geotab?.addin?.polygonZoneImporter !== "function";
+      const badge = document.getElementById("pzi-mode-badge");
+
+      // Wait briefly in case MyGeotab host injects and calls initialize()
+      setTimeout(() => {
+        if (badge.textContent === "Connecting...") {
+          badge.textContent = "Local Mock Mode";
+          badge.classList.add("mock");
+          const mockApi = {
+            call(method, params, success) {
+              if (params.typeName === "Group") {
+                success([
+                  { id: "GroupCompanyId", name: "Company Group (Mock)" },
+                  { id: "b271A", name: "West Region Fleet (Mock)" }
+                ]);
+              } else if (params.typeName === "ZoneType") {
+                success([
+                  { id: "ZoneTypeCustomerId", name: "Customer" },
+                  { id: "ZoneTypeOfficeId", name: "Office" },
+                  { id: "ZoneTypeHomeId", name: "Home" }
+                ]);
+              }
+            },
+            multiCall(calls, success) {
+              console.log("Mock Geotab multiCall payload:", calls);
+              setTimeout(() => success(calls.map((_, i) => `mock_zone_id_${i}`)), 300);
+            }
+          };
+          const instance = window.geotab.addin.polygonZoneImporter();
+          instance.initialize(mockApi, {}, () => instance.focus(mockApi, {}));
+        } else {
+          badge.textContent = "Connected to MyGeotab";
+        }
+      }, 400);
+    });
+  </script>
+</body>
+</html>
